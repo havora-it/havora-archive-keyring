@@ -1,0 +1,22 @@
+Source: havora-archive-keyring
+Section: misc
+Priority: optional
+Maintainer: Thorsten Spille <thorsten.spille@gmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://code.bashclub.org/freehold-office/havora-archive-keyring
+Vcs-Git: https://code.bashclub.org/freehold-office/havora-archive-keyring.git
+Vcs-Browser: https://code.bashclub.org/freehold-office/havora-archive-keyring
+Rules-Requires-Root: no
+
+Package: havora-archive-keyring
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends}
+Description: Havora Workspace – OpenPGP-Schlüssel des Paketarchivs
+ Öffentlicher Schlüssel, mit dem die Paketquellen von Havora Workspace
+ (apt.havora-it.de) und die Installations-ISO signiert sind. Er liegt
+ unter /usr/share/keyrings/havora-archive-keyring.gpg (binär, für
+ Signed-By in deb822-Quellen) und als .asc daneben. Das Paket trägt
+ den Schlüssel bewusst nicht global in /etc/apt/trusted.gpg.d/ ein: Er
+ gilt nur für die Quellen, die ihn per Signed-By nennen.

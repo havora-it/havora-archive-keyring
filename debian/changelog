@@ -1,0 +1,9 @@
+havora-archive-keyring (0.1.0) unstable; urgency=medium
+
+  * Erste Version: Havora-Archivschlüssel (Primärschlüssel
+    9537890BC69E3419A2E3CA0C6E92D64E1128A6EF, Unterschlüssel apt
+    74F33C14BF4C1605B987512DFA6EF350F69278A8 und iso
+    13D033FBBD718A1C82916C7DF4D56ACF069DAD6C) unter
+    /usr/share/keyrings/havora-archive-keyring.{gpg,asc}.
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Thu, 03 Dec 2026 14:00:00 +0100

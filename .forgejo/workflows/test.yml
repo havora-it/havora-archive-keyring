@@ -1,0 +1,77 @@
+# Lint, Schlüsselprüfung, Paketbau und Installationstest (tests/ci.sh) bei
+# jedem Push und Pull Request. Läuft im nackten Container debian-13 (Runner
+# der bashclub-Infrastruktur), den der Job verändern darf.
+name: Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: debian-13
+    steps:
+      - uses: https://code.bashclub.org/bashclub/ci-tools/setup-distro@v1
+      - uses: actions/checkout@v4
+      - name: Lint, Schlüsselprüfung, Paketbau, Installationstest
+        run: sh tests/ci.sh
+      # Pull Request: Warnung, wenn Paketdateien sich ohne Versionssprung
+      # ändern (publish veröffentlicht jede Version nur einmal)
+      - name: Versionssprung (freehold-ci, nur Warnung)
+        if: github.event_name == 'pull_request'
+        env:
+          TOKEN: ${{ secrets.FREEHOLD_CI_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::Org-Secret FREEHOLD_CI_TOKEN fehlt"; exit 1; fi
+          auth=$(printf 'ci:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraHeader="Authorization: Basic $auth" clone -q --depth 1 -b main \
+            https://code.bashclub.org/freehold-office/freehold-ci.git /tmp/freehold-ci-version
+          sh /tmp/freehold-ci-version/lint/version-bump.sh "${{ github.base_ref }}"
+      # Push auf main: Pakete nach havora-testing (bashclub-Pulp, Übergang
+      # bis apt.havora-it.de) mit der Composite-Action publish aus
+      # freehold-ci. Das Repo ist privat, deshalb Clone mit Token statt
+      # uses: über die URL
+      - name: freehold-ci holen (Veröffentlichung)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.FREEHOLD_CI_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::Org-Secret FREEHOLD_CI_TOKEN fehlt"; exit 1; fi
+          auth=$(printf 'ci:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraHeader="Authorization: Basic $auth" clone -q --depth 1 -b main \
+            https://code.bashclub.org/freehold-office/freehold-ci.git .freehold-ci
+      - name: Veröffentlichen (havora-testing)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.freehold-ci/publish
+        with:
+          pulp-url: ${{ secrets.PULP_URL }}
+          pulp-user: ${{ secrets.PULP_USER }}
+          pulp-password: ${{ secrets.PULP_PASSWORD }}
+          signing-service: ${{ secrets.PULP_SIGNING_SERVICE }}
+          # Zweites Ziel apt.havora-it.de (havora-infra Phase B7): solange
+          # die Org-Secrets fehlen, überspringt publish es mit Hinweis
+          havora-pulp-url: ${{ secrets.HAVORA_PULP_URL }}
+          havora-pulp-user: ${{ secrets.HAVORA_PULP_USER }}
+          havora-pulp-password: ${{ secrets.HAVORA_PULP_PASSWORD }}
+          havora-signing-service: ${{ secrets.HAVORA_PULP_SIGNING_SERVICE }}
+      # Nach erfolgreicher Veröffentlichung Tag v<version> auf diesen Commit
+      # (wie havora-core: welcher Commit welche Paketversion ist).
+      # Idempotent: Gibt es den Tag schon, bleibt er unverändert.
+      - name: Tag v<version> setzen
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          version=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' debian/changelog)
+          tag="v$version"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: token $TOKEN" "$API/tags/$tag")
+          if [ "$code" = 200 ]; then
+            echo "Tag $tag gibt es schon, bleibt unverändert"
+            exit 0
+          fi
+          if [ "$code" != 404 ]; then echo "::error::Abfrage von Tag $tag: HTTP $code"; exit 1; fi
+          curl -sSf -o /dev/null -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' \
+            -X POST --data "{\"tag_name\": \"$tag\", \"target\": \"$SHA\"}" "$API/tags"
+          echo "Tag $tag auf $SHA gesetzt"

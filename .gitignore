@@ -1,0 +1,5 @@
+/debian/.debhelper/
+/debian/havora-archive-keyring/
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper.log
